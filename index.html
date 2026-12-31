@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>原神全乘区伤害计算器 Pro（含新反应体系）</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body { margin: 0; padding: 24px; background: #f4f6f9; color: #1f2937; }
+    .container { max-width: 1160px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 6px; }
+    .subtitle { font-size: 13px; color: #6b7280; margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #fff; border-radius: 12px; padding: 18px 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); border: 1px solid #e5e7eb; }
+    .card h2 { font-size: 16px; margin: 0 0 14px; display: flex; justify-content: space-between; align-items: center; }
+    .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eff6ff; color: #2563eb; font-weight: 500; }
+    .badge.b { background: #ecfdf5; color: #059669; }
+    .row { display: grid; grid-template-columns: 1.35fr 1fr; align-items: center; margin-bottom: 9px; gap: 10px; font-size: 13px; }
+    input, select { width: 100%; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; }
+    .section-title { font-size: 12px; font-weight: 600; color: #6b7280; margin: 12px 0 8px; border-bottom: 1px solid #f3f4f6; padding-bottom: 4px; }
+    .result-box { margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: #f9fafb; border: 1px solid #e5e7eb; }
+    .result-line { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+    .result-main { font-size: 20px; font-weight: 700; color: #111827; }
+    .advisor-grid { margin-top: 20px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; }
+    @media (max-width: 860px) { .advisor-grid { grid-template-columns: 1fr; } }
+    .diff-pos { color: #059669; font-weight: 700; }
+    .diff-neg { color: #dc2626; font-weight: 700; }
+    .rec-list { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; background: #eef2ff; color: #3730a3; margin-right: 6px; }
+    .small { font-size: 12px; color: #6b7280; line-height: 1.6; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>《原神》全乘区伤害计算器 Pro（新反应体系版）</h1>
+    <div class="subtitle">支持增幅、激化加算、剧变独立伤害及自定义/新反应系数；自动输出期望对比、边际词条排序与预算最优配置</div>
+
+    <div class="grid">
+      <!-- 方案 A -->
+      <div class="card">
+        <h2>配装方案 A（基准） <span class="badge">Baseline</span></h2>
+        <div class="section-title">基础与增伤</div>
+        <div class="row"><label>面板攻击力 (ATK)</label><input type="number" id="a-atk" value="2100" step="10"></div>
+        <div class="row"><label>基础攻击力 (用于词条模拟)</label><input type="number" id="a-base-atk" value="880" step="10"></div>
+        <div class="row"><label>技能倍率 (%)</label><input type="number" id="a-mult" value="220" step="1"></div>
+        <div class="row"><label>基础伤害提升值</label><input type="number" id="a-flat" value="0" step="50"></div>
+        <div class="row"><label>增伤区合计 (%)</label><input type="number" id="a-dmg" value="76.6" step="0.1"></div>
+
+        <div class="section-title">双暴与反应体系</div>
+        <div class="row"><label>暴击率 (%)</label><input type="number" id="a-cr" value="70" step="0.5" min="0" max="100"></div>
+        <div class="row"><label>暴击伤害 (%)</label><input type="number" id="a-cd" value="175" step="1"></div>
+        <div class="row"><label>元素精通 (EM)</label><input type="number" id="a-em" value="180" step="10"></div>
+        <div class="row">
+          <label>反应预设 / 体系</label>
+          <select id="a-react-preset" class="react-preset" data-prefix="a">
+            <option value="none">无反应（直伤）</option>
+            <option value="amp_15">增幅 1.5×（蒸发火打水 / 融化冰打火）</option>
+            <option value="amp_20">增幅 2.0×（蒸发水打火 / 融化火打冰）</option>
+            <option value="spread" selected>激化加算（蔓激化/超激化，走基础值）</option>
+            <option value="hyperbloom">剧变独立伤害（超绽放/烈绽放，无双暴）</option>
+            <option value="custom_new">自定义 / 新反应体系（可调乘区与精通曲线）</option>
+          </select>
+        </div>
+        <div id="a-custom-box" class="hidden">
+          <div class="row"><label>新反应模式</label>
+            <select id="a-new-mode">
+              <option value="amp">乘算增幅型（吃双暴/抗性）</option>
+              <option value="add">加算基础型（吃双暴/增伤/抗性）</option>
+              <option value="ind">独立触发型（仅吃精通与反应增伤）</option>
+            </select>
+          </div>
+          <div class="row"><label>基础系数 / 基准值</label><input type="number" id="a-new-coeff" value="1.25" step="0.05"></div>
+          <div class="row"><label>精通转换系数 k（EM/(EM+c)）</label>
+            <div style="display:flex;gap:6px;">
+              <input type="number" id="a-em-k" value="2.78" step="0.05" title="k">
+              <input type="number" id="a-em-c" value="1400" step="50" title="c">
+            </div>
+          </div>
+        </div>
+        <div class="row"><label>反应伤害加成 (%)</label><input type="number" id="a-react-bonus" value="0" step="1"></div>
+
+        <div class="section-title">防御与抗性</div>
+        <div class="row"><label>角色 / 敌人等级</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="a-lv" value="90">
+            <input type="number" id="a-elv" value="90">
+          </div>
+        </div>
+        <div class="row"><label>减防 / 基础抗 / 减抗 (%)</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="a-def-red" value="0">
+            <input type="number" id="a-res" value="10">
+            <input type="number" id="a-res-red" value="30">
+          </div>
+        </div>
+
+        <div class="result-box">
+          <div class="result-line"><span>直伤期望 / 附加反应</span><span id="a-split-line">0 / 0</span></div>
+          <div class="result-line"><span>综合期望伤害</span><span class="result-main" id="a-exp-out">0</span></div>
+          <div class="small" id="a-breakdown"></div>
+        </div>
+      </div>
+
+      <!-- 方案 B -->
+      <div class="card">
+        <h2>配装方案 B（对比） <span class="badge b">Variant</span></h2>
+        <div class="section-title">基础与增伤</div>
+        <div class="row"><label>面板攻击力 (ATK)</label><input type="number" id="b-atk" value="1960" step="10"></div>
+        <div class="row"><label>基础攻击力 (用于词条模拟)</label><input type="number" id="b-base-atk" value="880" step="10"></div>
+        <div class="row"><label>技能倍率 (%)</label><input type="number" id="b-mult" value="220" step="1"></div>
+        <div class="row"><label>基础伤害提升值</label><input type="number" id="b-flat" value="0" step="50"></div>
+        <div class="row"><label>增伤区合计 (%)</label><input type="number" id="b-dmg" value="76.6" step="0.1"></div>
+
+        <div class="section-title">双暴与反应体系</div>
+        <div class="row"><label>暴击率 (%)</label><input type="number" id="b-cr" value="75" step="0.5" min="0" max="100"></div>
+        <div class="row"><label>暴击伤害 (%)</label><input type="number" id="b-cd" value="185" step="1"></div>
+        <div class="row"><label>元素精通 (EM)</label><input type="number" id="b-em" value="320" step="10"></div>
+        <div class="row">
+          <label>反应预设 / 体系</label>
+          <select id="b-react-preset" class="react-preset" data-prefix="b">
+            <option value="none">无反应（直伤）</option>
+            <option value="amp_15">增幅 1.5×（蒸发火打水 / 融化冰打火）</option>
+            <option value="amp_20">增幅 2.0×（蒸发水打火 / 融化火打冰）</option>
+            <option value="spread" selected>激化加算（蔓激化/超激化，走基础值）</option>
+            <option value="hyperbloom">剧变独立伤害（超绽放/烈绽放，无双暴）</option>
+            <option value="custom_new">自定义 / 新反应体系（可调乘区与精通曲线）</option>
+          </select>
+        </div>
+        <div id="b-custom-box" class="hidden">
+          <div class="row"><label>新反应模式</label>
+            <select id="b-new-mode">
+              <option value="amp">乘算增幅型（吃双暴/抗性）</option>
+              <option value="add">加算基础型（吃双暴/增伤/抗性）</option>
+              <option value="ind">独立触发型（仅吃精通与反应增伤）</option>
+            </select>
+          </div>
+          <div class="row"><label>基础系数 / 基准值</label><input type="number" id="b-new-coeff" value="1.25" step="0.05"></div>
+          <div class="row"><label>精通转换系数 k（EM/(EM+c)）</label>
+            <div style="display:flex;gap:6px;">
+              <input type="number" id="b-em-k" value="2.78" step="0.05">
+              <input type="number" id="b-em-c" value="1400" step="50">
+            </div>
+          </div>
+        </div>
+        <div class="row"><label>反应伤害加成 (%)</label><input type="number" id="b-react-bonus" value="0" step="1"></div>
+
+        <div class="section-title">防御与抗性</div>
+        <div class="row"><label>角色 / 敌人等级</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="b-lv" value="90">
+            <input type="number" id="b-elv" value="90">
+          </div>
+        </div>
+        <div class="row"><label>减防 / 基础抗 / 减抗 (%)</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="b-def-red" value="0">
+            <input type="number" id="b-res" value="10">
+            <input type="number" id="b-res-red" value="30">
+          </div>
+        </div>
+
+        <div class="result-box">
+          <div class="result-line"><span>直伤期望 / 附加反应</span><span id="b-split-line">0 / 0</span></div>
+          <div class="result-line"><span>综合期望伤害</span><span class="result-main" id="b-exp-out">0</span></div>
+          <div class="small" id="b-breakdown"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="advisor-grid">
+      <div class="card">
+        <h2>自动对比与边际收益建议</h2>
+        <div id="compare-summary" style="font-size:14px;margin-bottom:10px;"></div>
+        <div class="section-title">较优方案的“下一词条”性价比排序（标准 1 词条）</div>
+        <ol class="rec-list" id="marginal-list"></ol>
+      </div>
+
+      <div class="card">
+        <h2>词条预算最优分配器（保留当前精通底子）</h2>
+        <div class="row">
+          <label>可自由分配词条数</label>
+          <input type="number" id="budget-rolls" value="26" min="8" max="42" step="1">
+        </div>
+        <div class="row">
+          <label>基础双暴底子（CR% / CD%）</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="base-cr" value="5" step="1">
+            <input type="number" id="base-cd" value="50" step="1">
+          </div>
+        </div>
+        <div class="result-box" id="opt-box">
+          <div class="small">计算中...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const REACTION_REGISTRY = {
+      none:       { kind: 'none', coeff: 1,    k: 0,    c: 1400 },
+      amp_15:     { kind: 'amp',  coeff: 1.5,  k: 2.78, c: 1400 },
+      amp_20:     { kind: 'amp',  coeff: 2.0,  k: 2.78, c: 1400 },
+      spread:     { kind: 'add',  coeff: 1447, k: 5.0,  c: 1200 },
+      hyperbloom: { kind: 'ind',  coeff: 3.0,  k: 16.0, c: 2000 },
+    };
+
+    function calcResMult(baseResPct, resRedPct) {
+      const r = (baseResPct - resRedPct) / 100;
+      if (r < 0) return 1 - r / 2;
+      if (r < 0.75) return 1 - r;
+      return 1 / (1 + 4 * r);
+    }
+
+    function readParams(prefix) {
+      const preset = document.getElementById(`${prefix}-react-preset`).value;
+      const isCustom = preset === 'custom_new';
+      const reg = REACTION_REGISTRY[preset] || REACTION_REGISTRY.none;
+      return {
+        atk: parseFloat(document.getElementById(`${prefix}-atk`).value) || 0,
+        baseAtk: parseFloat(document.getElementById(`${prefix}-base-atk`).value) || 0,
+        mult: parseFloat(document.getElementById(`${prefix}-mult`).value) || 0,
+        flat: parseFloat(document.getElementById(`${prefix}-flat`).value) || 0,
+        dmg: parseFloat(document.getElementById(`${prefix}-dmg`).value) || 0,
+        cr: parseFloat(document.getElementById(`${prefix}-cr`).value) || 0,
+        cd: parseFloat(document.getElementById(`${prefix}-cd`).value) || 0,
+        em: parseFloat(document.getElementById(`${prefix}-em`).value) || 0,
+        preset,
+        kind: isCustom ? document.getElementById(`${prefix}-new-mode`).value : reg.kind,
+        coeff: isCustom ? (parseFloat(document.getElementById(`${prefix}-new-coeff`).value) || 1) : reg.coeff,
+        emK: isCustom ? (parseFloat(document.getElementById(`${prefix}-em-k`).value) || 0) : reg.k,
+        emC: isCustom ? (parseFloat(document.getElementById(`${prefix}-em-c`).value) || 1400) : reg.c,
+        reactBonus: parseFloat(document.getElementById(`${prefix}-react-bonus`).value) || 0,
+        lv: parseFloat(document.getElementById(`${prefix}-lv`).value) || 90,
+        elv: parseFloat(document.getElementById(`${prefix}-elv`).value) || 90,
+        defRed: parseFloat(document.getElementById(`${prefix}-def-red`).value) || 0,
+        res: parseFloat(document.getElementById(`${prefix}-res`).value) || 0,
+        resRed: parseFloat(document.getElementById(`${prefix}-res-red`).value) || 0,
+      };
+    }
+
+    function computeDamage(p) {
+      const cr = Math.min(1, Math.max(0, p.cr / 100));
+      const cd = p.cd / 100;
+      const dmgZone = 1 + p.dmg / 100;
+      const defZone = (p.lv + 100) / ((p.lv + 100) + (p.elv + 100) * (1 - Math.min(0.9, p.defRed / 100)));
+      const resZone = calcResMult(p.res, p.resRed);
+      const emFactor = p.emC > 0 ? (p.emK * p.em) / (p.em + p.emC) : 0;
+      const reactBonus = 1 + p.reactBonus / 100;
+
+      let baseZone = p.atk * (p.mult / 100) + p.flat;
+      let ampMult = 1;
+      let extraExp = 0;
+
+      if (p.kind === 'amp') {
+        ampMult = p.coeff * (1 + emFactor) * reactBonus;
+      } else if (p.kind === 'add') {
+        baseZone += p.coeff * (1 + emFactor) * reactBonus;
+      } else if (p.kind === 'ind') {
+        extraExp = (p.coeff * 1000) * (1 + emFactor) * reactBonus * resZone;
+      }
+
+      const directExp = baseZone * dmgZone * ampMult * defZone * resZone * (1 + cr * cd);
+      const totalExp = directExp + extraExp;
+      return { directExp, extraExp, totalExp, dmgZone, ampMult, defZone, resZone };
+    }
+
+    function marginalSuggestions(p, baseExp) {
+      const candidates = [
+        { name: '暴击率 (+3.9%)', patch: { cr: p.cr + 3.9 } },
+        { name: '暴击伤害 (+7.8%)', patch: { cd: p.cd + 7.8 } },
+        { name: '大攻击 (+5.0% 基础攻)', patch: { atk: p.atk + p.baseAtk * 0.05 } },
+        { name: '元素精通 (+23)', patch: { em: p.em + 23 } },
+      ];
+      return candidates.map(c => {
+        const nextExp = computeDamage({ ...p, ...c.patch }).totalExp;
+        const gainPct = baseExp > 0 ? ((nextExp - baseExp) / baseExp) * 100 : 0;
+        return { name: c.name, gainPct };
+      }).sort((a, b) => b.gainPct - a.gainPct);
+    }
+
+    function optimizeBudget(baseP, totalRolls, baseCr, baseCd) {
+      let best = null;
+      const flatBase = baseP.atk - baseP.baseAtk * 0.5; // 粗略保留非词条攻击底子
+      for (let rCr = 0; rCr <= totalRolls; rCr++) {
+        const cr = Math.min(100, baseCr + rCr * 3.9);
+        for (let rCd = 0; rCd <= totalRolls - rCr; rCd++) {
+          const cd = baseCd + rCd * 7.8;
+          const rem = totalRolls - rCr - rCd;
+          for (let rAtk = 0; rAtk <= rem; rAtk++) {
+            const rEm = rem - rAtk;
+            const atk = Math.max(0, flatBase + baseP.baseAtk * rAtk * 0.05);
+            const em = baseP.em + rEm * 23;
+            const exp = computeDamage({ ...baseP, atk, cr, cd, em }).totalExp;
+            if (!best || exp > best.exp) {
+              best = { exp, rCr, rCd, rAtk, rEm, cr, cd, atk, em };
+            }
+          }
+        }
+      }
+      return best;
+    }
+
+    function syncCustomBoxes() {
+      ['a', 'b'].forEach(prefix => {
+        const preset = document.getElementById(`${prefix}-react-preset`).value;
+        document.getElementById(`${prefix}-custom-box`).classList.toggle('hidden', preset !== 'custom_new');
+      });
+    }
+
+    function render() {
+      syncCustomBoxes();
+      const pa = readParams('a');
+      const pb = readParams('b');
+      const ra = computeDamage(pa);
+      const rb = computeDamage(pb);
+
+      document.getElementById('a-split-line').textContent = `${Math.round(ra.directExp).toLocaleString()} / ${Math.round(ra.extraExp).toLocaleString()}`;
+      document.getElementById('a-exp-out').textContent = Math.round(ra.totalExp).toLocaleString();
+      document.getElementById('a-breakdown').textContent = `模式 ${pa.kind} · 增伤 ${ra.dmgZone.toFixed(2)}× · 反应系数 ${ra.ampMult.toFixed(2)} · 防御 ${ra.defZone.toFixed(2)}× · 抗性 ${ra.resZone.toFixed(2)}×`;
+
+      document.getElementById('b-split-line').textContent = `${Math.round(rb.directExp).toLocaleString()} / ${Math.round(rb.extraExp).toLocaleString()}`;
+      document.getElementById('b-exp-out').textContent = Math.round(rb.totalExp).toLocaleString();
+      document.getElementById('b-breakdown').textContent = `模式 ${pb.kind} · 增伤 ${rb.dmgZone.toFixed(2)}× · 反应系数 ${rb.ampMult.toFixed(2)} · 防御 ${rb.defZone.toFixed(2)}× · 抗性 ${rb.resZone.toFixed(2)}×`;
+
+      const diff = rb.totalExp - ra.totalExp;
+      const pct = ra.totalExp > 0 ? (diff / ra.totalExp) * 100 : 0;
+      const winner = diff >= 0 ? '方案 B' : '方案 A';
+      const cls = diff >= 0 ? 'diff-pos' : 'diff-neg';
+      document.getElementById('compare-summary').innerHTML =
+        `<span class="pill">结论：${winner} 更优</span> 方案 B 相对方案 A 期望变化 <span class="${cls}">${diff >= 0 ? '+' : ''}${Math.round(diff).toLocaleString()} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)</span>`;
+
+      const targetP = diff >= 0 ? pb : pa;
+      const targetExp = diff >= 0 ? rb.totalExp : ra.totalExp;
+      const recs = marginalSuggestions(targetP, targetExp);
+      document.getElementById('marginal-list').innerHTML = recs.map(r =>
+        `<li><strong>${r.name}</strong>：预期期望伤害 <span class="diff-pos">+${r.gainPct.toFixed(2)}%</span></li>`
+      ).join('');
+
+      const budget = Math.max(8, Math.min(42, parseInt(document.getElementById('budget-rolls').value, 10) || 26));
+      const baseCr = parseFloat(document.getElementById('base-cr').value) || 5;
+      const baseCd = parseFloat(document.getElementById('base-cd').value) || 50;
+      const opt = optimizeBudget(pa, budget, baseCr, baseCd);
+      document.getElementById('opt-box').innerHTML = `
+        <div class="result-line"><span>理论最优期望</span><strong style="font-size:16px;">${Math.round(opt.exp).toLocaleString()}</strong></div>
+        <div class="small">推荐分配（+${budget} 词条）：暴击率 ${opt.rCr} 条（${opt.cr.toFixed(1)}%）· 暴击伤害 ${opt.rCd} 条（${opt.cd.toFixed(1)}%）· 大攻 ${opt.rAtk} 条（约 ${Math.round(opt.atk)} ATK）· 精通 +${opt.rEm * 23}（总 ${Math.round(opt.em)} EM）</div>
+      `;
+    }
+
+    document.querySelectorAll('input, select').forEach(el => el.addEventListener('input', render));
+    render();
+  </script>
+</body>
+</html>
